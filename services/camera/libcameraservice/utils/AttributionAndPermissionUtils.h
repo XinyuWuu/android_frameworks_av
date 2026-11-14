@@ -164,6 +164,7 @@ class AttributionAndPermissionUtils {
     virtual bool hasPermissionsForSystemCamera(const std::string& cameraId,
                                                const AttributionSourceState& attributionSource,
                                                bool checkCameraPermissions = true);
+    virtual bool isSystemCameraAllowlisted(const AttributionSourceState& attributionSource);
     virtual bool hasPermissionsForCameraHeadlessSystemUser(
             const std::string& cameraId, const AttributionSourceState& attributionSource);
     virtual bool hasPermissionsForCameraPrivacyAllowlist(
