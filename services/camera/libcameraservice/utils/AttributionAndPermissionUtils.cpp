@@ -19,9 +19,14 @@
 
 #include "AttributionAndPermissionUtils.h"
 
+#include <algorithm>
+
+#include <android-base/properties.h>
+#include <android-base/strings.h>
 #include <binder/AppOpsManager.h>
 #include <binder/PermissionController.h>
 #include <com_android_internal_camera_flags.h>
+#include <cutils/multiuser.h>
 #include <cutils/properties.h>
 #include <private/android_filesystem_config.h>
 
@@ -330,12 +335,30 @@ AttributionAndPermissionUtils::checkPermissionsForCameraForStartDataDelivery(
                            /* checkAutomotive */ false);
 }
 
+// Camera apps that cannot be privileged system apps (e.g. Google Camera ports) may be allowed to
+// see system-only cameras (auxiliary lenses) through ro.camera.system_camera_allowlist, a
+// comma-separated list of package names set by the device. They still need the CAMERA permission.
+bool AttributionAndPermissionUtils::isSystemCameraAllowlisted(
+        const AttributionSourceState& attributionSource) {
+    static const std::vector<std::string> allowlist = android::base::Split(
+            android::base::GetProperty("ro.camera.system_camera_allowlist", ""), ",");
+    if (allowlist.empty() || (allowlist.size() == 1 && allowlist[0].empty())) return false;
+    if (multiuser_get_app_id(attributionSource.uid) < AID_APP_START) return false;
+    // The name the system knows for the uid, not the one the client claims.
+    const std::string packageName = getPackageNameFromUid(attributionSource.uid);
+    return !packageName.empty() &&
+           std::find(allowlist.begin(), allowlist.end(), packageName) != allowlist.end();
+}
+
 bool AttributionAndPermissionUtils::hasPermissionsForSystemCamera(
         const std::string& cameraId, const AttributionSourceState& attributionSource,
         bool checkCameraPermissions) {
     bool systemCameraPermission =
             checkPermissionForPreflight(cameraId, sSystemCameraPermission, attributionSource,
                                         std::string(), AppOpsManager::OP_NONE);
+    if (!systemCameraPermission) {
+        systemCameraPermission = isSystemCameraAllowlisted(attributionSource);
+    }
     return systemCameraPermission &&
            (!checkCameraPermissions || hasPermissionsForCamera(cameraId, attributionSource));
 }
