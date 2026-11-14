@@ -28,6 +28,8 @@
 #include <android-base/strings.h>
 #include <android/content/res/CameraCompatibilityInfo.h>
 #include <camera/CameraUtils.h>
+#include <camera/VendorTagDescriptor.h>
+#include <mutex>
 #include <camera/StringUtils.h>
 #include <camera/camera2/CaptureRequest.h>
 #include <com_android_internal_camera_flags.h>
@@ -411,6 +413,36 @@ binder::Status CameraDeviceClient::startStreaming(const std::vector<int>& stream
     return binder::Status::ok();
 }
 
+// com.xiaomi.sessionparams.clientName / processId, as the HyperOS camera service sets them in the
+// session parameters and in every request. Looked up by name; no-op on HALs without these vendor tags.
+static void addXiaomiClientTags(CameraMetadata& md, metadata_vendor_id_t vendorId, const std::string& pkg, int pid) {
+    static std::mutex lock;
+    static metadata_vendor_id_t cachedId = CAMERA_METADATA_INVALID_VENDOR_ID;
+    static uint32_t nameTag = 0, pidTag = 0;
+    static bool found = false;
+    {
+        std::lock_guard<std::mutex> l(lock);
+        if (cachedId != vendorId) {
+            cachedId = vendorId; found = false;
+            sp<VendorTagDescriptor> vTags;
+            sp<VendorTagDescriptorCache> cache = VendorTagDescriptorCache::getGlobalVendorTagCache();
+            if (cache.get()) cache->getVendorTagDescriptor(vendorId, &vTags);
+            if (vTags.get() == nullptr) vTags = VendorTagDescriptor::getGlobalVendorTagDescriptor();
+            found = vTags.get() != nullptr &&
+                    CameraMetadata::getTagFromName("com.xiaomi.sessionparams.clientName", vTags.get(), &nameTag) == OK &&
+                    CameraMetadata::getTagFromName("com.xiaomi.sessionparams.processId", vTags.get(), &pidTag) == OK;
+        }
+        if (!found) return;
+    }
+    if (!pkg.empty() && !md.exists(nameTag)) {
+        md.update(nameTag, reinterpret_cast<const uint8_t*>(pkg.c_str()), pkg.size() + 1);
+    }
+    if (!md.exists(pidTag)) {
+        int32_t p = pid;
+        md.update(pidTag, &p, 1);
+    }
+}
+
 binder::Status CameraDeviceClient::submitRequestList(
         const std::vector<hardware::camera2::CaptureRequest>& requests,
         bool streaming,
@@ -701,6 +733,8 @@ binder::Status CameraDeviceClient::submitRequestList(
                 __FUNCTION__, mCameraIdStr.c_str(), submitInfo->mRequestId,
                 loopCounter, requests.size());
 
+        addXiaomiClientTags(physicalSettingsList.begin()->metadata, mDevice->info().getVendorId(),
+                getPackageName(), mCallingPid);
         metadataRequestList.push_back(physicalSettingsList);
         surfaceMapList.push_back(surfaceMap);
 
@@ -894,7 +928,10 @@ binder::Status CameraDeviceClient::endConfigureLocked(int operatingMode,
         return res;
     }
 
-    status_t err = mDevice->configureStreams(sessionParams, operatingMode);
+    // Tell the vendor HAL which app opened the camera (HyperOS does this in its camera service).
+    hardware::camera2::impl::CameraMetadataNative params(sessionParams);
+    addXiaomiClientTags(params, mDevice->info().getVendorId(), getPackageName(), mCallingPid);
+    status_t err = mDevice->configureStreams(params, operatingMode);
     if (err == BAD_VALUE) {
         std::string msg = fmt::sprintf("Camera %s: Unsupported set of inputs/outputs provided",
                 mCameraIdStr.c_str());
