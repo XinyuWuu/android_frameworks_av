@@ -969,7 +969,11 @@ GraphicView2MediaImageConverter::GraphicView2MediaImageConverter(
                     mediaImage->mPlane[mediaImage->V].mVertSubsampling = 2;
 
                     if (tryWrapping && mClientColorFormat != COLOR_FormatYUV420Flexible) {
-                        tryWrapping = yuv420888 && uPlane.colInc == 1 && vPlane.colInc == 1
+                        // Only wrap when the chroma plane directly follows the luma rows (no vertical
+                        // padding). Otherwise copy to a packed layout (slice-height == height) like
+                        // HyperOS does; Xiaomi apps (MiuiCamera slow motion) ignore slice-height.
+                        tryWrapping = (view.data()[1] - view.data()[0]) == (ptrdiff_t)yPlane.rowInc * vStride
+                                && yuv420888 && uPlane.colInc == 1 && vPlane.colInc == 1
                                 && yPlane.rowInc == uPlane.rowInc * 2
                                 && view.data()[0] < view.data()[1]
                                 && view.data()[1] < view.data()[2];
@@ -997,7 +1001,9 @@ GraphicView2MediaImageConverter::GraphicView2MediaImageConverter(
                     mediaImage->mPlane[mediaImage->V].mVertSubsampling = 2;
 
                     if (tryWrapping && mClientColorFormat != COLOR_FormatYUV420Flexible) {
-                        tryWrapping = yuv420888 && uPlane.colInc == 2 && vPlane.colInc == 2
+                        // see above: no vertical padding between luma and chroma, else copy (packed)
+                        tryWrapping = (view.data()[1] - view.data()[0]) == (ptrdiff_t)yPlane.rowInc * vStride
+                                && yuv420888 && uPlane.colInc == 2 && vPlane.colInc == 2
                                 && yPlane.rowInc == uPlane.rowInc
                                 && view.data()[0] < view.data()[1]
                                 && view.data()[1] < view.data()[2];
