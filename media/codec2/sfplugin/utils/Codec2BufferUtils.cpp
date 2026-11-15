@@ -1204,6 +1204,15 @@ GraphicView2MediaImageConverter::GraphicView2MediaImageConverter(
             }
             break;
     }
+    if (tryWrapping && layout.type == C2PlanarLayout::TYPE_YUV && layout.numPlanes >= 3) {
+        // Only wrap when the chroma data directly follows the luma rows (no vertical padding).
+        // Otherwise copy to a packed layout (slice-height == height), as HyperOS does; Xiaomi apps
+        // (MiuiCamera slow motion) ignore slice-height.
+        const uint8_t *chroma = std::min(mView.data()[1], mView.data()[2]);
+        if (chroma - mView.data()[0] != (ptrdiff_t)layout.planes[0].rowInc * vStride) {
+            tryWrapping = false;
+        }
+    }
     if (tryWrapping) {
         // try to map directly. check if the planes are near one another
         const uint8_t *minPtr = mView.data()[0];
