@@ -815,7 +815,18 @@ status_t FrameDecoder::handleOutputBufferAsync(int32_t index, int64_t timeUs) {
             return NO_INIT;
         }
 
-        uint8_t* frameData = converter.wrap()->data();
+        // The converter only wraps buffers it can expose zero-copy; e.g. YUV with vertical padding
+        // is copied to a packed layout instead. In that case use a back buffer.
+        sp<ABuffer> frameBuffer = converter.wrap();
+        if (frameBuffer == nullptr) {
+            frameBuffer = new ABuffer(converter.backBufferSize());
+            if (!converter.setBackBuffer(frameBuffer) || converter.copyToMediaImage() != OK) {
+                ALOGE("Converter copy failed");
+                mDecoder->releaseOutputBuffer(index);
+                return NO_MEMORY;
+            }
+        }
+        uint8_t* frameData = frameBuffer->data();
         sp<ABuffer> imageData = converter.imageData();
         if (imageData != nullptr) {
             mOutputFormat->setBuffer("image-data", imageData);
