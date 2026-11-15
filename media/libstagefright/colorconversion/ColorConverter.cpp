@@ -30,6 +30,7 @@
 #include "libyuv/convert_argb.h"
 #include "libyuv/planar_functions.h"
 #include "libyuv/video_common.h"
+#include <algorithm>
 #include <functional>
 #include <sys/time.h>
 
@@ -1481,6 +1482,21 @@ status_t ColorConverter::convertYUVP010ToRGBA1010102(
             + src.mStride * src.mHeight
             + (src.mCropTop / 2) * src.mStride + src.mCropLeft * src.mBpp);
 
+    size_t yStride = src.mStride;
+    size_t uvStride = src.mStride;
+    // Prefer the decoder's exact plane layout (MediaImage2) when available: vendor
+    // decoders may place the UV plane at an aligned offset that is not
+    // stride * height, so the computed pointer above can run past the buffer.
+    uint32_t y_offset = 0, u_offset = 0, v_offset = 0;
+    size_t y_stride = 0, u_stride = 0, v_stride = 0;
+    if (getSrcYUVPlaneOffsetAndStride(src, &y_offset, &u_offset, &v_offset,
+            &y_stride, &u_stride, &v_stride) == OK && y_stride != 0 && u_stride != 0) {
+        src_y = (uint16_t *)((uint8_t *)src.mBits + y_offset);
+        src_uv = (uint16_t *)((uint8_t *)src.mBits + std::min(u_offset, v_offset));
+        yStride = y_stride;
+        uvStride = u_stride;
+    }
+
     for (size_t y = 0; y < src.cropHeight(); ++y) {
         for (size_t x = 0; x < src.cropWidth(); x += 2) {
             signed y1, y2, u, v;
@@ -1509,10 +1525,10 @@ status_t ColorConverter::convertYUVP010ToRGBA1010102(
             writeToDst(dst_ptr + x * dst.mBpp, uncropped, r1, g1, b1, r2, g2, b2);
         }
 
-        src_y += src.mStride / 2;
+        src_y += yStride / 2;
 
         if (y & 1) {
-            src_uv += src.mStride / 2;
+            src_uv += uvStride / 2;
         }
 
         dst_ptr += dst.mStride;
