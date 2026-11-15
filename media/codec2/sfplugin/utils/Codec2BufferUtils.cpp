@@ -1210,6 +1210,15 @@ GraphicView2MediaImageConverter::GraphicView2MediaImageConverter(
             }
             break;
     }
+    if (tryWrapping && layout.type == C2PlanarLayout::TYPE_YUV && layout.numPlanes >= 3) {
+        // Any YUV client format (incl. YUV420Flexible, e.g. encoder input buffers): only wrap when the
+        // chroma data directly follows the luma rows (no vertical padding); else use the packed copy
+        // (slice-height == height), as HyperOS does. MiuiCamera slow motion ignores slice-height.
+        const uint8_t *chroma = std::min(mView.data()[1], mView.data()[2]);
+        if (chroma - mView.data()[0] != (ptrdiff_t)layout.planes[0].rowInc * vStride) {
+            tryWrapping = false;
+        }
+    }
     if (tryWrapping) {
         // try to map directly. check if the planes are near one another
         const uint8_t *minPtr = mView.data()[0];
