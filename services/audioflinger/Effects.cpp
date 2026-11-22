@@ -2975,6 +2975,10 @@ const effect_uuid_t * const SL_IID_VOLUME = &SL_IID_VOLUME_;
 static const effect_uuid_t SL_IID_DAP_ = { 0x46d279d9, 0x9be7, 0x453d, 0x9d7c,
                                          { 0xef, 0x93, 0x7f, 0x67, 0x55, 0x87 } };
 const effect_uuid_t * const SL_IID_DAP = &SL_IID_DAP_;
+// Dolby Atmos AIDL offload (dap_hw, e.g. Xiaomi HyperOS 3/4 DAX): same treatment as SL_IID_DAP
+static const effect_uuid_t SL_IID_DAP_HW_ = { 0xfa81dbde, 0x588b, 0x11ed, 0x9b6a,
+                                            { 0x02, 0x42, 0xac, 0x12, 0x00, 0x02 } };
+const effect_uuid_t * const SL_IID_DAP_HW = &SL_IID_DAP_HW_;
 
 /* static */
 bool EffectChain::isEffectEligibleForBtNrecSuspend_l(const effect_uuid_t* type) {
@@ -2996,6 +3000,7 @@ bool EffectChain::isEffectEligibleForSuspend(const effect_descriptor_t& desc)
           (memcmp(&desc.type, SL_IID_VISUALIZATION, sizeof(effect_uuid_t)) == 0) ||
           (memcmp(&desc.type, SL_IID_VOLUME, sizeof(effect_uuid_t)) == 0) ||
           (memcmp(&desc.type, SL_IID_DAP, sizeof(effect_uuid_t)) == 0) ||
+          (memcmp(&desc.type, SL_IID_DAP_HW, sizeof(effect_uuid_t)) == 0) ||
           (memcmp(&desc.type, SL_IID_DYNAMICSPROCESSING, sizeof(effect_uuid_t)) == 0)))) {
         return false;
     }
